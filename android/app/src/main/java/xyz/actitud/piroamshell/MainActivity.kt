@@ -140,12 +140,7 @@ class MainActivity : Activity() {
         return data.toString()
     }
 
-    private fun normalizeServerUrl(raw: String): String? {
-        val text = raw.trim().trimEnd('/')
-        if (text.isEmpty()) return null
-        val withScheme = if (text.startsWith("http://") || text.startsWith("https://")) text else "https://$text"
-        return NavGuard.originOf(withScheme)
-    }
+    private fun normalizeServerUrl(raw: String): String? = NavGuard.normalizeServerUrl(raw)
 
     private fun connect(config: AppConfig, link: String?) {
         showingSetup = false
@@ -315,7 +310,7 @@ class MainActivity : Activity() {
             ).apply { topMargin = dp(16) }
         })
         content.addView(TextView(this).apply {
-            text = "Enter the HTTPS address of your Pi Roam server (the tailscale serve URL), or open a sign-in link."
+            text = "Enter your Pi Roam server address, or open a sign-in link. Bare host names get https and port 48444."
             textSize = 15f
             setTextColor(Color.parseColor("#62747f"))
             layoutParams = LinearLayout.LayoutParams(
@@ -323,7 +318,7 @@ class MainActivity : Activity() {
             ).apply { topMargin = dp(8) }
         })
         val input = EditText(this).apply {
-            hint = "https://yourbox.your-tailnet.ts.net:48444"
+            hint = "yourbox.your-tailnet.ts.net"
             setSingleLine(true)
             imeOptions = EditorInfo.IME_ACTION_GO
             setTextColor(Color.parseColor("#d7deea"))

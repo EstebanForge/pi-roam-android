@@ -54,7 +54,8 @@ object AppConfigStore {
     fun parse(text: String): AppConfig {
         if (text.isBlank()) return AppConfig()
         val json = runCatching { JSONObject(text) }.getOrNull() ?: return AppConfig()
-        val url = json.optString("server_url", "").trim().trimEnd('/')
+        val rawUrl = json.optString("server_url", "").trim().trimEnd('/')
+        val url = if (rawUrl.isEmpty()) "" else (NavGuard.normalizeServerUrl(rawUrl) ?: rawUrl)
         val embedded = json.optBoolean("use_embedded_tailnet", true)
         val port = json.optInt("local_port", DEFAULT_PORT).let {
             if (it in 1024..65535) it else DEFAULT_PORT

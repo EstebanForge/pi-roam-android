@@ -64,4 +64,27 @@ class NavGuardTest {
             NavGuard.resolveInApp(loop, "https://ZENLESS.Tail-Net.ts.net:48444", "https://zenless.tail-net.ts.net:48444/x"),
         )
     }
+
+    @Test
+    fun `bare host gets https and default port`() {
+        assertEquals("https://box.ts.net:48444", NavGuard.normalizeServerUrl("box.ts.net"))
+        assertEquals("https://box.ts.net:48444", NavGuard.normalizeServerUrl("  BOX.ts.net/  "))
+        assertEquals("https://box.ts.net:48444", NavGuard.normalizeServerUrl("https://box.ts.net"))
+        assertEquals("https://box.ts.net:48444", NavGuard.normalizeServerUrl("https://box.ts.net:48444/"))
+    }
+
+    @Test
+    fun `explicit port and http scheme are kept`() {
+        assertEquals("https://box.ts.net:9999", NavGuard.normalizeServerUrl("box.ts.net:9999"))
+        assertEquals("http://box.ts.net:8080", NavGuard.normalizeServerUrl("http://box.ts.net:8080"))
+        assertEquals("https://box.ts.net:443", NavGuard.normalizeServerUrl("https://box.ts.net:443"))
+    }
+
+    @Test
+    fun `unusable urls normalize to null`() {
+        assertNull(NavGuard.normalizeServerUrl(""))
+        assertNull(NavGuard.normalizeServerUrl("   "))
+        assertNull(NavGuard.normalizeServerUrl("ftp://box.ts.net"))
+        assertNull(NavGuard.normalizeServerUrl("not a url"))
+    }
 }
