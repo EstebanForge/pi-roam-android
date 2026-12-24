@@ -1,4 +1,4 @@
-package com.estebanforge.piroam
+package xyz.actitud.piroamshell
 
 import android.app.Notification
 import android.app.NotificationChannel
@@ -61,7 +61,7 @@ class TsnetService : Service() {
     }
 
     companion object {
-        const val ACTION_STOP = "com.estebanforge.piroam.TSNET_STOP"
+        const val ACTION_STOP = "xyz.actitud.piroamshell.TSNET_STOP"
         private const val CHANNEL = "tsnet"
         private const val NOTIF_ID = 41
 

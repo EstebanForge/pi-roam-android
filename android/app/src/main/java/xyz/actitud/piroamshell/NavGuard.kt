@@ -1,4 +1,4 @@
-package com.estebanforge.piroam
+package xyz.actitud.piroamshell
 
 import java.net.URI
 

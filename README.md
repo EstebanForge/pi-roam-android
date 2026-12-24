@@ -14,7 +14,7 @@ First launch asks for the server address, the same HTTPS URL that `tailscale ser
 
 The app keeps its settings in a plain JSON file:
 
-`Android/data/com.estebanforge.piroam/files/config.json`
+`Android/data/xyz.actitud.piroamshell/files/config.json`
 
 Edit it with any file manager or text editor, or use the in-app Settings screen (long press the launcher icon, the tunnel notification, or the Sign in bar). The app writes a self-describing template on first launch. See [config.example.json](config.example.json).
 

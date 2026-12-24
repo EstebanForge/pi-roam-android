@@ -1,4 +1,4 @@
-package com.estebanforge.piroam
+package xyz.actitud.piroamshell
 
 import android.content.Context
 import org.json.JSONObject
@@ -6,7 +6,7 @@ import java.io.File
 
 /**
  * App configuration, kept in a plain JSON file the user can edit:
- * Android/data/com.estebanforge.piroam/files/config.json
+ * Android/data/xyz.actitud.piroamshell/files/config.json
  * (app-private files dir when external storage is unavailable).
  */
 data class AppConfig(

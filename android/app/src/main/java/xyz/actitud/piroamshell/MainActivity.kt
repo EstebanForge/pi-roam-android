@@ -1,4 +1,4 @@
-package com.estebanforge.piroam
+package xyz.actitud.piroamshell
 
 import android.annotation.SuppressLint
 import android.app.Activity
@@ -47,7 +47,7 @@ import java.util.concurrent.Executors
 import kotlin.concurrent.thread
 
 // Pi Roam Android shell: one Activity, one WebView. The server address and
-// tunnel settings live in Android/data/com.estebanforge.piroam/files/config.json
+// tunnel settings live in Android/data/xyz.actitud.piroamshell/files/config.json
 // and are editable in the in-app settings screen too.
 class MainActivity : Activity() {
 
@@ -991,7 +991,7 @@ class MainActivity : Activity() {
     private fun dp(v: Int): Int = (v * resources.displayMetrics.density).toInt()
 
     companion object {
-        const val ACTION_SETTINGS = "com.estebanforge.piroam.action.SETTINGS"
+        const val ACTION_SETTINGS = "xyz.actitud.piroamshell.action.SETTINGS"
         private const val TAG = "PiRoam"
         private const val WEB_TAG = "PiRoamWeb"
         const val PROBE_SCHEME = "piroam-probe"

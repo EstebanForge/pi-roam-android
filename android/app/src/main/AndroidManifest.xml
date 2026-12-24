@@ -27,7 +27,7 @@
             </intent-filter>
 
             <intent-filter>
-                <action android:name="com.estebanforge.piroam.action.SETTINGS" />
+                <action android:name="xyz.actitud.piroamshell.action.SETTINGS" />
                 <category android:name="android.intent.category.DEFAULT" />
             </intent-filter>
 

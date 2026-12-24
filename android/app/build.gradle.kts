@@ -16,15 +16,15 @@ val signingProps = Properties().apply {
 }
 
 android {
-    namespace = "com.estebanforge.piroam"
+    namespace = "xyz.actitud.piroamshell"
     compileSdk = 35
 
     defaultConfig {
-        applicationId = "com.estebanforge.piroam"
+        applicationId = "xyz.actitud.piroamshell"
         minSdk = 32
         targetSdk = 35
-        versionCode = 1
-        versionName = "0.1.0"
+        versionCode = 2
+        versionName = "0.2.0"
     }
 
     signingConfigs {

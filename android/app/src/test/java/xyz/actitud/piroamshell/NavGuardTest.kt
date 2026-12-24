@@ -1,4 +1,4 @@
-package com.estebanforge.piroam
+package xyz.actitud.piroamshell
 
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
