@@ -2,7 +2,7 @@
 
 Android shell for [Pi Roam](https://github.com/earendil-works/pi). It replaces the PWA install: a launcher icon that opens your Pi Roam server full screen, with an embedded Tailscale node so the phone needs no VPN app.
 
-<img width="1080" height="2340" alt="Pi Roam Android" src="https://github.com/user-attachments/assets/fee574bd-0733-469f-80ee-b85293cf1113" />
+<img width="400" alt="Pi Roam Android" src="https://github.com/user-attachments/assets/fee574bd-0733-469f-80ee-b85293cf1113" />
 
 Built for my own use first, configurable for anyone. The app is a thin WebView: all UI and logic stay in Pi Roam on the server.
 
