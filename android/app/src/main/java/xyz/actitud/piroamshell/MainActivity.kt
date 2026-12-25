@@ -517,6 +517,19 @@ class MainActivity : Activity() {
             TsnetService.stop(this)
             showSetup(null, canCancel)
         }
+        val desktop = TextView(this).apply {
+            text = "Pi Roam Desktop for computers"
+            textSize = 13f
+            setTextColor(Color.parseColor("#4d9abf"))
+            setPadding(dp(4), dp(16), dp(4), dp(4))
+            layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT,
+            ).apply { topMargin = dp(8) }
+        }
+        content.addView(desktop)
+        desktop.setOnClickListener {
+            startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://github.com/EstebanForge/pi-roam-desktop")))
+        }
         content.addView(TextView(this).apply {
             text = "Config file: " + AppConfigStore.file(this@MainActivity).absolutePath
             textSize = 11f
