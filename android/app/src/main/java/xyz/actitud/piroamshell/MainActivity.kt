@@ -281,12 +281,14 @@ class MainActivity : Activity() {
             tunnelStatus = null
             showSetup(null, canCancel = true)
         }
-        setContentView(ScrollView(this).apply {
+        val scroll = ScrollView(this).apply {
             setBackgroundColor(Color.parseColor("#0b1c24"))
             isFillViewport = true
         }.also {
             it.addView(content, ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
-        })
+        }
+        fitSystemBars(scroll)
+        setContentView(scroll)
     }
 
     private fun showSetup(pendingLink: String?, canCancel: Boolean) {
@@ -565,12 +567,14 @@ class MainActivity : Activity() {
         input.setOnEditorActionListener { _, actionId, _ ->
             if (actionId == EditorInfo.IME_ACTION_GO) { connect.performClick(); true } else false
         }
-        setContentView(ScrollView(this).apply {
+        val scroll = ScrollView(this).apply {
             setBackgroundColor(Color.parseColor("#0b1c24"))
             isFillViewport = true
         }.also {
             it.addView(content, ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
-        })
+        }
+        fitSystemBars(scroll)
+        setContentView(scroll)
     }
 
     private fun handleSignInLink(raw: String) {
@@ -678,7 +682,7 @@ class MainActivity : Activity() {
             setBackgroundColor(Color.parseColor("#0f1115"))
         }
         web = view
-        val root = FrameLayout(this)
+        val root = FrameLayout(this).apply { setBackgroundColor(Color.parseColor("#0f1115")) }
         root.addView(view, FrameLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT,
         ))
@@ -714,6 +718,7 @@ class MainActivity : Activity() {
             ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.BOTTOM,
         ))
         webRoot = root
+        fitSystemBars(root)
         setContentView(root)
         syncBackInvocation()
         @Suppress("DEPRECATION")
@@ -782,7 +787,6 @@ class MainActivity : Activity() {
 
             override fun onPageFinished(view: WebView, url: String?) {
                 syncBackInvocation()
-                injectInsets(view)
                 checkSignedOut(view)
             }
 
@@ -808,25 +812,19 @@ class MainActivity : Activity() {
         }
     }
 
-    private fun injectInsets(view: WebView) {
-        val ins = view.rootWindowInsets?.getInsets(
-            WindowInsets.Type.statusBars() or WindowInsets.Type.navigationBars() or WindowInsets.Type.displayCutout()
-        ) ?: return
-        val d = resources.displayMetrics.density
-        val js = """
-            (function(){
-              var s = document.documentElement.style;
-              s.setProperty('--safe-area-inset-top','${ins.top / d}px');
-              s.setProperty('--safe-area-inset-right','${ins.right / d}px');
-              s.setProperty('--safe-area-inset-bottom','${ins.bottom / d}px');
-              s.setProperty('--safe-area-inset-left','${ins.left / d}px');
-              s.setProperty('--titlebar-area-x','0px');
-              s.setProperty('--titlebar-area-y','0px');
-              s.setProperty('--titlebar-area-width','0px');
-              s.setProperty('--titlebar-area-height','0px');
-            })();
-        """.trimIndent()
-        view.evaluateJavascript(js, null)
+    // Android 15+ draws the app edge to edge. Pad the content view by the
+    // system bars and the keyboard so the WebView's viewport is the safe
+    // area, the same shape a mobile browser gives the page.
+    private fun fitSystemBars(view: View) {
+        view.setOnApplyWindowInsetsListener { v, wi ->
+            val bars = wi.getInsets(WindowInsets.Type.systemBars() or WindowInsets.Type.displayCutout())
+            val gest = wi.getInsets(WindowInsets.Type.systemGestures() or WindowInsets.Type.mandatorySystemGestures())
+            val ime = wi.getInsets(WindowInsets.Type.ime())
+            val bottom = maxOf(bars.bottom, gest.bottom, ime.bottom)
+            v.setPadding(bars.left, bars.top, bars.right, bottom)
+            wi
+        }
+        view.requestApplyInsets()
     }
 
     private fun checkSignedOut(view: WebView) {
