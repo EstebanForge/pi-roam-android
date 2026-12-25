@@ -4,6 +4,25 @@ Android shell for [Pi Roam](https://github.com/earendil-works/pi). It replaces t
 
 Built for my own use first, configurable for anyone. The app is a thin WebView: all UI and logic stay in Pi Roam on the server.
 
+## Why this app exists
+
+The official Pi Roam desktop apps use Radius (Earendil's service) for remote access. Radius is encrypted in transit only, not end to end: TLS terminates at Radius's servers on both sides, and the relay reads, frames and forwards your Pi Roam pages, requests and session content in plaintext inside those TLS connections. Radius also sees model prompts and responses when its inference gateway is used.
+
+That is visible in the source and in Earendil's own policy:
+
+- Radius Privacy Policy, section 2.2 (Radius Roaming): "Roaming Content ... passes through our servers to reach your devices and Guests ... It is encrypted in transit to and from our servers using HTTPS/TLS." [radius.earendil.com/privacy](https://radius.earendil.com/privacy)
+- Radius docs (Radius Roaming): [radius.earendil.com/docs](https://radius.earendil.com/docs)
+- Pi Roam Radius plugin: [apps/roam/plugins/radius](https://github.com/earendil-works/pi/tree/main/apps/roam/plugins/radius)
+  - [remote-link.ts](https://github.com/earendil-works/pi/blob/main/apps/roam/plugins/radius/remote-link.ts): the Pi keeps one outbound WebSocket to Radius's relay and receives all browser traffic through it.
+  - [remote-protocol.ts](https://github.com/earendil-works/pi/blob/main/apps/roam/plugins/radius/remote-protocol.ts): relay frames carry request method, path, headers and bodies as plaintext JSON and binary data frames. No application-layer encryption exists in the plugin.
+  - [remote-http.ts](https://github.com/earendil-works/pi/blob/main/apps/roam/plugins/radius/remote-http.ts): request and response bodies are forwarded as data frames between the relay and the Pi's loopback server.
+  - [remote-mark.ts](https://github.com/earendil-works/pi/blob/main/apps/roam/plugins/radius/remote-mark.ts): the Pi trusts identity headers injected by the relay, which confirms Radius sits in the middle and terminates the connection.
+- Sharing through Radius: [apps/roam/docs/radius-sharing.md](https://github.com/earendil-works/pi/blob/main/apps/roam/docs/radius-sharing.md)
+
+This app avoids that intermediary. It embeds a Tailscale node (tsnet) inside the app and dials the Pi Roam server over your tailnet, fronted by `tailscale serve`, so traffic travels in a WireGuard tunnel directly between the phone and the machine running Pi Roam. Tailscale's coordination and DERP servers may route encrypted packets, but they cannot read them. No Earendil relay is in the path.
+
+The companion [Pi Roam Desktop](https://github.com/EstebanForge/pi-roam-desktop) app exists for the same privacy reason: a thin webview with an embedded Tailscale node, so the computer also reaches Pi Roam directly over the tailnet with no VPN app and no relay.
+
 ## Install
 
 Grab the signed APK from [releases](https://github.com/EstebanForge/pi-roam-android/releases/latest) and sideload it. [Obtainium](https://obtainium.imranr.dev/) works well for updates.
