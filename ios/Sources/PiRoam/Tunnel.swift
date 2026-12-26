@@ -1,6 +1,33 @@
 import Foundation
 import PiRoamTsnet
 
+private func takeCString(_ p: UnsafeMutablePointer<CChar>?) -> String {
+    guard let p else { return "" }
+    defer { PiRoamFree(p) }
+    return String(cString: p)
+}
+
+private func startBridge(stateDir: String, hostname: String, upstream: String, port: Int) -> (proxy: String, error: String) {
+    var proxy = ""
+    stateDir.withCString { dir in
+        hostname.withCString { host in
+            upstream.withCString { up in
+                let out = PiRoamStart(
+                    UnsafeMutablePointer(mutating: dir),
+                    UnsafeMutablePointer(mutating: host),
+                    UnsafeMutablePointer(mutating: up),
+                    Int32(port)
+                )
+                proxy = takeCString(out)
+            }
+        }
+    }
+    if proxy.isEmpty {
+        return ("", takeCString(PiRoamLastError()))
+    }
+    return (proxy, "")
+}
+
 @MainActor
 final class TunnelModel: ObservableObject {
     @Published var state = "NotStarted"
@@ -29,25 +56,17 @@ final class TunnelModel: ObservableObject {
         let upstream = config.serverUrl
         let port = config.localPort
         Task { [weak self] in
-            let result: Result<String, Error> = await Task.detached {
-                do {
-                    let proxy = try Tsbridge.start(
-                        stateDir: dir, hostname: deviceName, upstream: upstream, port: port
-                    )
-                    return .success(proxy)
-                } catch {
-                    return .failure(error)
-                }
+            let result = await Task.detached {
+                startBridge(stateDir: dir, hostname: deviceName, upstream: upstream, port: port)
             }.value
             guard let self, self.generation == gen else { return }
-            switch result {
-            case .success(let proxy):
-                self.proxyUrl = proxy
-                self.poll(gen)
-            case .failure(let err):
+            if result.proxy.isEmpty {
                 self.state = "Error"
-                self.error = err.localizedDescription
+                self.error = result.error.isEmpty ? "The tunnel helper failed" : result.error
+                return
             }
+            self.proxyUrl = result.proxy
+            self.poll(gen)
         }
     }
 
@@ -57,8 +76,8 @@ final class TunnelModel: ObservableObject {
             while !Task.isCancelled {
                 try? await Task.sleep(nanoseconds: 1_000_000_000)
                 guard let self, self.generation == gen else { return }
-                let st = await Task.detached { Tsbridge.state() }.value
-                let login = await Task.detached { Tsbridge.loginURL() }.value
+                let st = await Task.detached { takeCString(PiRoamState()) }.value
+                let login = await Task.detached { takeCString(PiRoamLoginURL()) }.value
                 guard self.generation == gen else { return }
                 if st.hasPrefix("StatusError:") {
                     self.state = "Error"
@@ -78,7 +97,7 @@ final class TunnelModel: ObservableObject {
         generation += 1
         pollTask?.cancel()
         pollTask = nil
-        Tsbridge.stop()
+        PiRoamStop()
         state = "NotStarted"
         authUrl = ""
         proxyUrl = ""
@@ -87,6 +106,8 @@ final class TunnelModel: ObservableObject {
 
     func forget() {
         stop()
-        Tsbridge.signOut(stateDir: stateDir)
+        stateDir.withCString { dir in
+            PiRoamSignOut(UnsafeMutablePointer(mutating: dir))
+        }
     }
 }

@@ -59,41 +59,30 @@ struct WebView: UIViewRepresentable {
 
         func webView(
             _ webView: WKWebView,
-            decidePolicyFor navigationAction: WKNavigationAction,
-            decisionHandler: @escaping (WKNavigationActionPolicy) -> Void
-        ) {
-            guard let url = navigationAction.request.url else {
-                decisionHandler(.cancel)
-                return
-            }
+            decidePolicyFor navigationAction: WKNavigationAction
+        ) async -> WKNavigationActionPolicy {
+            guard let url = navigationAction.request.url else { return .cancel }
             let scheme = url.scheme?.lowercased() ?? ""
             if scheme == "about" || scheme == "blob" || scheme == "data" {
-                decisionHandler(.allow)
-                return
+                return .allow
             }
             if scheme == "mailto" {
                 openExternal(url)
-                decisionHandler(.cancel)
-                return
+                return .cancel
             }
-            guard scheme == "http" || scheme == "https" else {
-                decisionHandler(.cancel)
-                return
-            }
+            guard scheme == "http" || scheme == "https" else { return .cancel }
             let target = originOf(url)
             if target == parent.loopbackOrigin {
-                decisionHandler(.allow)
-                return
+                return .allow
             }
             if parent.embedded, let server = parent.serverOrigin, target == server {
                 if let local = loopbackURL(from: url) {
                     webView.load(URLRequest(url: local))
                 }
-                decisionHandler(.cancel)
-                return
+                return .cancel
             }
             openExternal(url)
-            decisionHandler(.cancel)
+            return .cancel
         }
 
         func webView(

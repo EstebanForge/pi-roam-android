@@ -30,7 +30,7 @@ The companion [Pi Roam Desktop](https://github.com/EstebanForge/pi-roam-desktop)
 | Folder | What it holds |
 | --- | --- |
 | `android/` | Android app: Kotlin WebView shell, Gradle project, Go tsnet bridge built as a gomobile AAR |
-| `ios/` | iOS app: SwiftUI + WKWebView shell, Go tsnet bridge built as a gomobile XCFramework, xtool Swift package |
+| `ios/` | iOS app: SwiftUI + WKWebView shell, Go tsnet bridge built as a static XCFramework from a c-archive, xtool Swift package |
 
 ## Android
 
@@ -99,9 +99,9 @@ The AAR is a build artifact and stays out of git. The Go module lives in `androi
 
 ## iOS
 
-The iOS app mirrors the Android one: SwiftUI shell with a WKWebView, the same embedded tsnet node and loopback proxy in a gomobile XCFramework, and the same origin jail and link handling. See [ios/README.md](ios/README.md).
+The iOS app mirrors the Android one: SwiftUI shell with a WKWebView, the same embedded tsnet node and loopback proxy in a static XCFramework built from a Go c-archive, and the same origin jail and link handling. See [ios/README.md](ios/README.md).
 
-Status: source complete, not built yet. Building needs macOS with Xcode for the XCFramework (`gomobile bind -target=ios` refuses other hosts), then `xtool dev build` or an Xcode build of the xtool package. iOS also suspends apps in the background, so the tunnel and live streams pause while the app is not on screen and reconnect on return.
+Builds on Linux directly with the local iOS toolchain: `ios/scripts/build-tsnet.sh` builds the Go tsnet XCFramework (c-archive for ios/arm64 with the xtool Darwin SDK), then `xtool dev build` builds `ios/xtool/PiRoam.app`. iOS suspends apps in the background, so the tunnel and live streams pause while the app is not on screen and reconnect on return.
 
 ## License
 

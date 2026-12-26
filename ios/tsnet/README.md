@@ -1,17 +1,15 @@
 # ios/tsnet
 
-The Go half of the iOS embedded tailnet: a gomobile XCFramework that runs a tsnet node plus an `httputil.ReverseProxy` on a fixed loopback port, so the WKWebView keeps a stable origin while all traffic rides the embedded node.
+The Go half of the iOS embedded tailnet: a C archive that runs a tsnet node plus an `httputil.ReverseProxy` on a fixed loopback port, so the WKWebView keeps a stable origin while all traffic rides the embedded node.
 
-Bind surface (Swift class `Tsbridge` in framework `PiRoamTsnet`): `Start(stateDir, hostname, upstream, port)`, `Stop`, `State`, `LoginURL`, `ProxyURL`, `SignOut(stateDir)`.
+C surface (`cmd/lib`, header `libpiroamtsnet.h`, module `PiRoamTsnet`): `PiRoamStart(stateDir, hostname, upstream, port)`, `PiRoamLastError`, `PiRoamState`, `PiRoamLoginURL`, `PiRoamProxyURL`, `PiRoamStop`, `PiRoamSignOut`, `PiRoamFree`.
 
 ## Build the XCFramework
 
-Needs macOS with Xcode (gomobile refuses iOS targets elsewhere) and Go 1.27+.
+Runs on Linux. Needs Go 1.27+, the Swift toolchain clang in `~/Apps/swift/usr/bin/clang`, and the xtool Darwin SDK.
 
 ```sh
-cd ios/tsnet
-go mod tidy
-gomobile bind -target=ios -tags ios -o ../Frameworks/PiRoamTsnet.xcframework .
+ios/scripts/build-tsnet.sh
 ```
 
-`-tags ios` selects Tailscale's iOS netmon path. The XCFramework is a build artifact and stays out of git (see `.gitignore`).
+It runs `GOOS=ios GOARCH=arm64 CGO_ENABLED=1 go build -buildmode=c-archive -tags ios ./cmd/lib` with a clang wrapper (`-target arm64-apple-ios17.0 -isysroot <iPhoneOS.sdk>`) and assembles `ios/Frameworks/PiRoamTsnet.xcframework` by hand (static lib, headers, modulemap, Info.plist). The XCFramework is a build artifact and stays out of git. `go test ./...` still runs on the host.

@@ -1,26 +1,28 @@
 # ios
 
-iOS shell for Pi Roam, mirroring `android/`: a SwiftUI app with a WKWebView, plus an embedded tsnet node and loopback reverse proxy built as a gomobile XCFramework (`PiRoamTsnet`). The webview loads `http://127.0.0.1:<local_port>` (default 7832) so the page origin stays stable and Pi Roam's sign-in token in localStorage survives launches.
+iOS shell for Pi Roam, mirroring `android/`: a SwiftUI app with a WKWebView, plus an embedded tsnet node and loopback reverse proxy built as a static XCFramework (`PiRoamTsnet`) from a Go c-archive. The webview loads `http://127.0.0.1:<local_port>` (default 7832) so the page origin stays stable and Pi Roam's sign-in token in localStorage survives launches.
 
 ## What lives here
 
 | Path | What it holds |
 | --- | --- |
-| `tsnet/` | Go module: tsnet node + `httputil.ReverseProxy`, bound with gomobile (`Tsbridge.Start/Stop/State/LoginURL/ProxyURL/SignOut`) |
+| `tsnet/` | Go module: tsnet node + `httputil.ReverseProxy`, exported as a C archive (`cmd/lib`: `PiRoamStart/Stop/State/LoginURL/ProxyURL/SignOut`) |
 | `Sources/PiRoam/` | Swift app: `Config.swift` (JSON config and URL helpers), `Tunnel.swift` (Go bridge lifecycle and state polling), `WebView.swift` (WKWebView, origin jail, link handling), `LinkGuard.swift` (injected click/window.open guard), `ContentView.swift` (setup, status, settings) |
 | `Package.swift`, `xtool.yml`, `Info.plist` | xtool Swift package layout, bundle id `xyz.actitud.piroammobile` |
-| `scripts/build-tsnet.sh` | Builds `Frameworks/PiRoamTsnet.xcframework` |
+| `scripts/build-tsnet.sh` | Builds `Frameworks/PiRoamTsnet.xcframework` on Linux (Go c-archive for ios/arm64 plus hand-assembled static XCFramework) |
 
-## Build
+## Build (Linux)
 
-Needs macOS with Xcode (for gomobile's iOS targets) and Go 1.27+.
+No Mac needed. Uses the Linux iOS toolchain already on this machine: Swift 6.4 in `~/Apps/swift`, xtool 2.0.0-beta with the Darwin SDK in `~/.config/xtool/darwin.xtoolsdk`, and Go 1.27.
 
 ```sh
-ios/scripts/build-tsnet.sh          # writes ios/Frameworks/PiRoamTsnet.xcframework
-cd ios && xtool dev build           # or open the package in Xcode
+ios/scripts/build-tsnet.sh
+cd ios && PATH="$HOME/Apps/swift/bin:$HOME/Apps/swift/usr/bin:$PATH" xtool dev build --configuration release
 ```
 
-`PiRoamTsnet.xcframework` is a build artifact and stays out of git. The gomobile bind uses `-tags ios` so Tailscale picks its iOS netmon path.
+Output: `ios/xtool/PiRoam.app` (arm64 device build). `ios/Frameworks/PiRoamTsnet.xcframework` is a build artifact and stays out of git.
+
+How the XCFramework is built: `GOOS=ios GOARCH=arm64 go build -buildmode=c-archive -tags ios` with a clang wrapper pointing at the xtool Darwin SDK (`-target arm64-apple-ios17.0 -isysroot ...`), then a static `ios-arm64` XCFramework with a modulemap is assembled by hand, the same shape as Baluard's Linux iOS leg. `-tags ios` selects Tailscale's iOS netmon path.
 
 ## Behaviour
 

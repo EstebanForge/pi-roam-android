@@ -20,3 +20,4 @@ ios/Frameworks/
 ios/.build/
 ios/xtool/
 ios/.swiftpm/
+ios/.bsp/

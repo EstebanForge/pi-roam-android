@@ -43,7 +43,7 @@ func normalizeServerUrl(_ raw: String) -> String? {
         .trimmingCharacters(in: CharacterSet(charactersIn: "/"))
     guard !text.isEmpty else { return nil }
     let withScheme = text.contains("://") ? text : "https://\(text)"
-    guard var comps = URLComponents(string: withScheme) else { return nil }
+    guard let comps = URLComponents(string: withScheme) else { return nil }
     guard let scheme = comps.scheme?.lowercased(), scheme == "https" || scheme == "http" else { return nil }
     guard let host = comps.host?.lowercased(), !host.isEmpty else { return nil }
     let port = comps.port ?? 48444
