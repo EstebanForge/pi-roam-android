@@ -1,12 +1,12 @@
-# Pi Roam Android
+# Pi Roam Mobile
 
-Android shell for [Pi Roam](https://github.com/earendil-works/pi). It replaces the PWA install: a launcher icon that opens your Pi Roam server full screen, with an embedded Tailscale node so the phone needs no VPN app.
+Mobile clients for [Pi Roam](https://github.com/earendil-works/pi): Android and iOS shells that open your Pi Roam server full screen, with an embedded Tailscale node so the phone needs no VPN app.
 
-<img width="400" alt="Pi Roam Android" src="https://github.com/user-attachments/assets/fee574bd-0733-469f-80ee-b85293cf1113" />
+Built for my own use first, configurable for anyone. The apps are thin webviews: all UI and logic stay in Pi Roam on the server.
 
-Built for my own use first, configurable for anyone. The app is a thin WebView: all UI and logic stay in Pi Roam on the server.
+<img width="1512" height="949" alt="Pi Roam Android" src="https://github.com/user-attachments/assets/b638b486-9279-4329-a055-7c31d047766e" />
 
-## Why this app exists
+## Why these apps exist
 
 The official Pi Roam desktop apps use Radius (Earendil's service) for remote access. Radius is encrypted in transit only, not end to end: TLS terminates at Radius's servers on both sides, and the relay reads, frames and forwards your Pi Roam pages, requests and session content in plaintext inside those TLS connections. Radius also sees model prompts and responses when its inference gateway is used.
 
@@ -21,17 +21,26 @@ That is visible in the source and in Earendil's own policy:
   - [remote-mark.ts](https://github.com/earendil-works/pi/blob/main/apps/roam/plugins/radius/remote-mark.ts): the Pi trusts identity headers injected by the relay, which confirms Radius sits in the middle and terminates the connection.
 - Sharing through Radius: [apps/roam/docs/radius-sharing.md](https://github.com/earendil-works/pi/blob/main/apps/roam/docs/radius-sharing.md)
 
-This app avoids that intermediary. It embeds a Tailscale node (tsnet) inside the app and dials the Pi Roam server over your tailnet, fronted by `tailscale serve`, so traffic travels in a WireGuard tunnel directly between the phone and the machine running Pi Roam. Tailscale's coordination and DERP servers may route encrypted packets, but they cannot read them. No Earendil relay is in the path.
+These apps avoid that intermediary. They embed a Tailscale node (tsnet) inside the app and dial the Pi Roam server over your tailnet, fronted by `tailscale serve`, so traffic travels in a WireGuard tunnel directly between the phone and the machine running Pi Roam. Tailscale's coordination and DERP servers may route encrypted packets, but they cannot read them. No Earendil relay is in the path.
 
 The companion [Pi Roam Desktop](https://github.com/EstebanForge/pi-roam-desktop) app exists for the same privacy reason: a thin webview with an embedded Tailscale node, so the computer also reaches Pi Roam directly over the tailnet with no VPN app and no relay.
 
-## Install
+## Layout
 
-Grab the signed APK from [releases](https://github.com/EstebanForge/pi-roam-android/releases/latest) and sideload it. [Obtainium](https://obtainium.imranr.dev/) works well for updates.
+| Folder | What it holds |
+| --- | --- |
+| `android/` | Android app: Kotlin WebView shell, Gradle project, Go tsnet bridge built as a gomobile AAR |
+| `ios/` | iOS app: SwiftUI + WKWebView shell, Go tsnet bridge built as a gomobile XCFramework, xtool Swift package |
+
+## Android
+
+### Install
+
+Grab the signed APK from [releases](https://github.com/EstebanForge/pi-roam-mobile/releases/latest) and sideload it. [Obtainium](https://obtainium.imranr.dev/) works well for updates.
 
 First launch asks for the server address, the same HTTPS URL that `tailscale serve` fronts, for example `https://yourbox.your-tailnet.ts.net:48444`.
 
-## Configure
+### Configure
 
 The app keeps its settings in a plain JSON file:
 
@@ -48,7 +57,7 @@ Edit it with any file manager or text editor, or use the in-app Settings screen 
 
 Edits apply when you reopen the app.
 
-## Sign in
+### Sign in
 
 Pi Roam keeps its sign-in token in browser storage for the page origin, so a sign-in link opened in Chrome signs in Chrome, not this app.
 
@@ -59,7 +68,7 @@ Sign in one of these ways:
 
 The owner link comes from `pi-roam` on the machine that runs the server. A device link comes from **Your settings** then **Sign-ins and security** then **Sign in another device** on an already signed-in device.
 
-## Embedded tailnet
+### Embedded tailnet
 
 With `use_embedded_tailnet` on, the app runs a tsnet node inside the process and a loopback reverse proxy. The WebView loads `http://127.0.0.1:<local_port>` so the origin stays stable across launches, and the proxy dials `server_url` through the tailnet.
 
@@ -67,7 +76,7 @@ First connect opens a browser once to approve the device on your tailnet. After 
 
 The app registers as a new tailnet device named `pi-roam-<model>` (or `device_name`). Revoke it in the Tailscale admin console, or use **Forget tailnet device** in Settings.
 
-## Build
+### Build
 
 Requirements: JDK 17, Android SDK 35, and the AAR at `android/app/libs/piroamtsnet.aar`.
 
@@ -84,9 +93,15 @@ Run unit tests:
 cd android && ./gradlew testDebugUnitTest
 ```
 
-### Rebuilding the tsnet AAR
+#### Rebuilding the tsnet AAR
 
 The AAR is a build artifact and stays out of git. The Go module lives in `android/tsnet` and uses a pinned, patched tailscale tree. Follow [android/tsnet/README.md](android/tsnet/README.md) to reconstruct the vendored tree and run `gomobile bind`.
+
+## iOS
+
+The iOS app mirrors the Android one: SwiftUI shell with a WKWebView, the same embedded tsnet node and loopback proxy in a gomobile XCFramework, and the same origin jail and link handling. See [ios/README.md](ios/README.md).
+
+Status: source complete, not built yet. Building needs macOS with Xcode for the XCFramework (`gomobile bind -target=ios` refuses other hosts), then `xtool dev build` or an Xcode build of the xtool package. iOS also suspends apps in the background, so the tunnel and live streams pause while the app is not on screen and reconnect on return.
 
 ## License
 

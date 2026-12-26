@@ -1,0 +1,4 @@
+version: 1
+bundleID: xyz.actitud.piroammobile
+product: Pi Roam
+infoPath: Info.plist

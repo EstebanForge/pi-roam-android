@@ -14,3 +14,9 @@ android/app/libs/*.aar
 android/tsnet/*.aar
 android/tsnet/*-sources.jar
 android/tsnet/tailscale-patched/
+
+# iOS build artifacts
+ios/Frameworks/
+ios/.build/
+ios/xtool/
+ios/.swiftpm/

@@ -1,0 +1,31 @@
+# ios
+
+iOS shell for Pi Roam, mirroring `android/`: a SwiftUI app with a WKWebView, plus an embedded tsnet node and loopback reverse proxy built as a gomobile XCFramework (`PiRoamTsnet`). The webview loads `http://127.0.0.1:<local_port>` (default 7832) so the page origin stays stable and Pi Roam's sign-in token in localStorage survives launches.
+
+## What lives here
+
+| Path | What it holds |
+| --- | --- |
+| `tsnet/` | Go module: tsnet node + `httputil.ReverseProxy`, bound with gomobile (`Tsbridge.Start/Stop/State/LoginURL/ProxyURL/SignOut`) |
+| `Sources/PiRoam/` | Swift app: `Config.swift` (JSON config and URL helpers), `Tunnel.swift` (Go bridge lifecycle and state polling), `WebView.swift` (WKWebView, origin jail, link handling), `LinkGuard.swift` (injected click/window.open guard), `ContentView.swift` (setup, status, settings) |
+| `Package.swift`, `xtool.yml`, `Info.plist` | xtool Swift package layout, bundle id `xyz.actitud.piroammobile` |
+| `scripts/build-tsnet.sh` | Builds `Frameworks/PiRoamTsnet.xcframework` |
+
+## Build
+
+Needs macOS with Xcode (for gomobile's iOS targets) and Go 1.27+.
+
+```sh
+ios/scripts/build-tsnet.sh          # writes ios/Frameworks/PiRoamTsnet.xcframework
+cd ios && xtool dev build           # or open the package in Xcode
+```
+
+`PiRoamTsnet.xcframework` is a build artifact and stays out of git. The gomobile bind uses `-tags ios` so Tailscale picks its iOS netmon path.
+
+## Behaviour
+
+- **Config**: same keys as Android and desktop (`server_url`, `use_embedded_tailnet`, `local_port`, `device_name`), stored in Application Support under `PiRoam/config.json`.
+- **Sign-in**: paste a Pi Roam sign-in link in setup, the status screen or settings. A loopback owner link keeps the configured server; other links adopt the link's origin.
+- **Links**: `LinkGuard.swift` turns `target=_blank` anchors and concrete `window.open` calls into navigations the Swift guard handles: server-origin links rewrite to loopback, other http(s) origins open in Safari, `mailto:` goes through the `openExternal` message handler.
+- **Background**: iOS suspends apps. The tunnel and live streams stop while the app is in the background and reconnect on return. There is no foreground service equivalent; this is a platform limit, not a bug.
+- **Signing**: install to a device with a development profile (`xtool` or Xcode). Free Apple IDs expire after 7 days; TestFlight and App Store need a paid Developer Program membership.
