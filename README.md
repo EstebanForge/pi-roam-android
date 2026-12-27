@@ -103,6 +103,10 @@ The iOS app mirrors the Android one: SwiftUI shell with a WKWebView, the same em
 
 Builds on Linux directly with the local iOS toolchain: `ios/scripts/build-tsnet.sh` builds the Go tsnet XCFramework (c-archive for ios/arm64 with the xtool Darwin SDK), then `xtool dev build` builds `ios/xtool/PiRoam.app`. iOS suspends apps in the background, so the tunnel and live streams pause while the app is not on screen and reconnect on return.
 
+## Releasing
+
+Release steps and lessons for each leg live in [docs/release.md](docs/release.md): [Android](docs/release-android.md) and [iOS](docs/release-ios.md). Tags and releases use plain versions (`0.2.3`, no `v` prefix).
+
 ## License
 
 MIT ([LICENSE](LICENSE)).
