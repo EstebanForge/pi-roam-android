@@ -27,11 +27,10 @@ If the Darwin SDK is missing, `xtool dev build` fails before compiling anything.
 3. Build the app:
 
    ```sh
-   cd ios
-   export PATH="$HOME/Apps/swift/bin:$HOME/Apps/swift/usr/bin:$PATH"
-   ulimit -n 65536
-   xtool dev build --configuration release
+   ios/scripts/build-app.sh
    ```
+
+   This runs `xtool dev build --configuration release` and then the toolkit's `tools/compile-app-icon.sh` with `ACTOOL=ios/actool` to compile `Sources/PiRoam/Assets.xcassets` into `Assets.car` and add `CFBundleIcons` to `Info.plist`. Running bare `xtool dev build` leaves the app without an icon; xtool has no asset catalog support.
 
    Output: `ios/xtool/PiRoam.app` (arm64, about 20 MB). `ios/.bsp/`, `ios/.build/`, `ios/xtool/` and `ios/Frameworks/` are gitignored.
 4. Check the bundle before shipping:
@@ -74,4 +73,7 @@ If the Darwin SDK is missing, `xtool dev build` fails before compiling anything.
 - **Static Go archive is large** (about 54 MB); the linked app is about 20 MB. Both are build artifacts.
 - **iOS suspends apps in the background.** The tunnel and live streams stop off screen and reconnect on return; there is no foreground service equivalent.
 - **`ulimit -n 65536`** avoids SwiftPM file-descriptor failures on this box.
+- **App icon: classic size set, not the single-size format.** The Linux actool produced blank white icons from a single `universal` 1024 entry. The full iPhone/iPad/ios-marketing `Contents.json` (like Baluard's) compiles correctly. xtool itself never compiles asset catalogs: `scripts/build-app.sh` runs `tools/compile-app-icon.sh` from the toolkit after the build, with `ACTOOL=ios/actool`.
+- **The `actool` dispatcher is required.** SwiftBuild queries `--print-asset-tag-combinations`, which the Linux actool does not answer; `ios/actool` prints an empty plist for that query and forwards everything else to the toolkit actool.
+- **Downloads and popups**: `WKDownloadDelegate` handles `blob:`/`data:`/attachment downloads into `Documents/PiRoamDownloads`; `WKDownloadDelegate` callbacks take `@MainActor` completion handlers too. `about:blank` `window.open` returns a placeholder object whose `location.href` routes through the guard, which keeps Pi Roam's browser sign-in tab working in a single webview.
 - **Runtime is not verified by the build.** A clean `xtool dev build` proves compile and link only. Running on a device needs the signing step above.

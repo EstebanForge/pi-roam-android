@@ -12,7 +12,8 @@ let package = Package(
         .binaryTarget(name: "PiRoamTsnet", path: "Frameworks/PiRoamTsnet.xcframework"),
         .target(
             name: "PiRoam",
-            dependencies: ["PiRoamTsnet"]
+            dependencies: ["PiRoamTsnet"],
+            exclude: ["Assets.xcassets"]
         ),
     ]
 )

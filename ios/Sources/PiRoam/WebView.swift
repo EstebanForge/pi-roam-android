@@ -43,10 +43,11 @@ struct WebView: UIViewRepresentable {
     }
 
     @MainActor
-    final class Coordinator: NSObject, WKNavigationDelegate, WKUIDelegate, WKScriptMessageHandler {
+    final class Coordinator: NSObject, WKNavigationDelegate, WKUIDelegate, WKScriptMessageHandler, WKDownloadDelegate {
         var parent: WebView
         var loaded: URL?
         var loadedKey = 0
+        var lastDownloadName = "download"
 
         init(_ parent: WebView) {
             self.parent = parent
@@ -101,6 +102,7 @@ struct WebView: UIViewRepresentable {
             decidePolicyFor navigationAction: WKNavigationAction
         ) async -> WKNavigationActionPolicy {
             guard let url = navigationAction.request.url else { return .cancel }
+            if navigationAction.shouldPerformDownload { return .download }
             let scheme = url.scheme?.lowercased() ?? ""
             if scheme == "about" || scheme == "blob" || scheme == "data" {
                 return .allow
@@ -138,6 +140,70 @@ struct WebView: UIViewRepresentable {
                 route(url, in: webView)
             }
             return nil
+        }
+
+        func webView(
+            _ webView: WKWebView,
+            decidePolicyFor navigationResponse: WKNavigationResponse
+        ) async -> WKNavigationResponsePolicy {
+            if !navigationResponse.canShowMIMEType { return .download }
+            if let http = navigationResponse.response as? HTTPURLResponse,
+               let disposition = http.value(forHTTPHeaderField: "Content-Disposition"),
+               disposition.lowercased().contains("attachment") {
+                return .download
+            }
+            return .allow
+        }
+
+        func webView(_ webView: WKWebView, navigationAction: WKNavigationAction, didBecome download: WKDownload) {
+            download.delegate = self
+        }
+
+        func webView(_ webView: WKWebView, navigationResponse: WKNavigationResponse, didBecome download: WKDownload) {
+            download.delegate = self
+        }
+
+        func download(
+            _ download: WKDownload,
+            decideDestinationUsing response: URLResponse,
+            suggestedFilename: String,
+            completionHandler: @escaping @MainActor (URL?) -> Void
+        ) {
+            let base = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
+            let dir = base.appendingPathComponent("PiRoamDownloads", isDirectory: true)
+            try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+            var name = suggestedFilename.isEmpty ? "download" : suggestedFilename
+            name = name.replacingOccurrences(of: "/", with: "_")
+            lastDownloadName = name
+            var target = dir.appendingPathComponent(name)
+            var index = 1
+            while FileManager.default.fileExists(atPath: target.path) {
+                let ext = target.pathExtension
+                let stem = target.deletingPathExtension().lastPathComponent
+                target = dir.appendingPathComponent(ext.isEmpty ? "\(stem)-\(index)" : "\(stem)-\(index).\(ext)")
+                index += 1
+            }
+            completionHandler(target)
+        }
+
+        func downloadDidFinish(_ download: WKDownload) {
+            let alert = UIAlertController(
+                title: "Download saved",
+                message: "\(lastDownloadName) is in Files, under Pi Roam/PiRoamDownloads.",
+                preferredStyle: .alert
+            )
+            alert.addAction(UIAlertAction(title: "OK", style: .default))
+            topViewController()?.present(alert, animated: true)
+        }
+
+        func download(_ download: WKDownload, didFailWithError error: Error, resumeData: Data?) {
+            let alert = UIAlertController(
+                title: "Download failed",
+                message: error.localizedDescription,
+                preferredStyle: .alert
+            )
+            alert.addAction(UIAlertAction(title: "OK", style: .default))
+            topViewController()?.present(alert, animated: true)
         }
 
         func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
