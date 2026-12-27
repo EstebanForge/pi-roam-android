@@ -68,12 +68,13 @@ func Start(stateDir, hostname, upstream string, port int) (string, error) {
 	}
 
 	proxyHost := ln.Addr().String()
-	px = &http.Server{
+	srvHTTP := &http.Server{
 		Handler:           newReverseProxy(u, tr, proxyHost),
 		ReadHeaderTimeout: 10 * time.Second,
 	}
+	px = srvHTTP
 	go func() {
-		_ = px.Serve(ln)
+		_ = srvHTTP.Serve(ln)
 	}()
 	srv = s
 	pxAddr = "http://" + proxyHost

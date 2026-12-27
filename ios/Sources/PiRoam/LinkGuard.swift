@@ -13,7 +13,7 @@ enum LinkGuard {
       function route(url) {
         try {
           var u = new URL(url, location.href);
-          if (u.protocol === "mailto:") {
+          if (u.protocol === "mailto:" || u.protocol === "tel:") {
             window.webkit.messageHandlers.openExternal.postMessage(u.href);
             return true;
           }
@@ -36,7 +36,7 @@ enum LinkGuard {
         var blank = el.target && el.target !== "" && el.target !== "_self";
         var sameOrigin = (u.protocol === "http:" || u.protocol === "https:") && u.origin === location.origin;
         if (sameOrigin && !blank) return;
-        if (u.protocol !== "http:" && u.protocol !== "https:" && u.protocol !== "mailto:") return;
+        if (u.protocol !== "http:" && u.protocol !== "https:" && u.protocol !== "mailto:" && u.protocol !== "tel:") return;
         if (route(href)) {
           event.preventDefault();
           event.stopPropagation();

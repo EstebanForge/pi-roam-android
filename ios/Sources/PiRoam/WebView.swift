@@ -7,6 +7,8 @@ struct WebView: UIViewRepresentable {
     let serverOrigin: String?
     let embedded: Bool
     let loopbackOrigin: String
+    let reloadKey: Int
+    let onLoad: (String?) -> Void
 
     func makeCoordinator() -> Coordinator {
         Coordinator(self)
@@ -24,6 +26,7 @@ struct WebView: UIViewRepresentable {
         web.allowsBackForwardNavigationGestures = true
         web.load(URLRequest(url: url))
         context.coordinator.loaded = url
+        context.coordinator.loadedKey = reloadKey
         return web
     }
 
@@ -31,7 +34,11 @@ struct WebView: UIViewRepresentable {
         context.coordinator.parent = self
         if context.coordinator.loaded != url {
             context.coordinator.loaded = url
+            context.coordinator.loadedKey = reloadKey
             web.load(URLRequest(url: url))
+        } else if context.coordinator.loadedKey != reloadKey {
+            context.coordinator.loadedKey = reloadKey
+            web.reload()
         }
     }
 
@@ -39,22 +46,54 @@ struct WebView: UIViewRepresentable {
     final class Coordinator: NSObject, WKNavigationDelegate, WKUIDelegate, WKScriptMessageHandler {
         var parent: WebView
         var loaded: URL?
+        var loadedKey = 0
 
         init(_ parent: WebView) {
             self.parent = parent
         }
 
+        private var allowedOrigin: String? {
+            parent.embedded ? parent.loopbackOrigin : parent.serverOrigin
+        }
+
         private func openExternal(_ url: URL) {
+            let scheme = url.scheme?.lowercased() ?? ""
+            guard ["http", "https", "mailto", "tel"].contains(scheme) else { return }
             UIApplication.shared.open(url)
         }
 
         private func loopbackURL(from url: URL) -> URL? {
-            var out = parent.loopbackOrigin
-            let path = url.path.isEmpty ? "/" : url.path
-            out += path
-            if let q = url.query { out += "?" + q }
-            if let f = url.fragment { out += "#" + f }
+            guard let comps = URLComponents(url: url, resolvingAgainstBaseURL: false) else { return nil }
+            var path = comps.percentEncodedPath
+            if path.isEmpty { path = "/" }
+            var out = parent.loopbackOrigin + path
+            if let q = comps.percentEncodedQuery { out += "?" + q }
+            if let f = comps.percentEncodedFragment { out += "#" + f }
             return URL(string: out)
+        }
+
+        private func route(_ url: URL, in webView: WKWebView) {
+            let scheme = url.scheme?.lowercased() ?? ""
+            if scheme == "about" || scheme == "blob" || scheme == "data" { return }
+            if scheme == "mailto" || scheme == "tel" {
+                openExternal(url)
+                return
+            }
+            guard scheme == "http" || scheme == "https" else { return }
+            let target = originOf(url)
+            if target == allowedOrigin {
+                if url != webView.url {
+                    webView.load(URLRequest(url: url))
+                }
+                return
+            }
+            if parent.embedded, let server = parent.serverOrigin, target == server {
+                if let local = loopbackURL(from: url) {
+                    webView.load(URLRequest(url: local))
+                }
+                return
+            }
+            openExternal(url)
         }
 
         func webView(
@@ -66,13 +105,17 @@ struct WebView: UIViewRepresentable {
             if scheme == "about" || scheme == "blob" || scheme == "data" {
                 return .allow
             }
-            if scheme == "mailto" {
+            // Subframes stay inside the app; never open Safari for an embed.
+            if let frame = navigationAction.targetFrame, !frame.isMainFrame {
+                return (scheme == "http" || scheme == "https") ? .allow : .cancel
+            }
+            if scheme == "mailto" || scheme == "tel" {
                 openExternal(url)
                 return .cancel
             }
             guard scheme == "http" || scheme == "https" else { return .cancel }
             let target = originOf(url)
-            if target == parent.loopbackOrigin {
+            if target == allowedOrigin {
                 return .allow
             }
             if parent.embedded, let server = parent.serverOrigin, target == server {
@@ -92,19 +135,102 @@ struct WebView: UIViewRepresentable {
             windowFeatures: WKWindowFeatures
         ) -> WKWebView? {
             if let url = navigationAction.request.url {
-                let scheme = url.scheme?.lowercased() ?? ""
-                if scheme == "http" || scheme == "https" || scheme == "mailto" {
-                    openExternal(url)
-                }
+                route(url, in: webView)
             }
             return nil
         }
 
+        func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
+            parent.onLoad(nil)
+        }
+
+        func webView(_ webView: WKWebView, didFail navigation: WKNavigation!, withError error: Error) {
+            parent.onLoad(error.localizedDescription)
+        }
+
+        func webView(
+            _ webView: WKWebView,
+            didFailProvisionalNavigation navigation: WKNavigation!,
+            withError error: Error
+        ) {
+            parent.onLoad(error.localizedDescription)
+        }
+
+        func webViewWebContentProcessDidTerminate(_ webView: WKWebView) {
+            webView.reload()
+        }
+
         func userContentController(_ userContentController: WKUserContentController, didReceive message: WKScriptMessage) {
-            guard message.name == "openExternal", let raw = message.body as? String, let url = URL(string: raw) else {
-                return
-            }
+            guard message.name == "openExternal",
+                  message.frameInfo.isMainFrame,
+                  let raw = message.body as? String,
+                  let url = URL(string: raw),
+                  let scheme = url.scheme?.lowercased(),
+                  scheme == "mailto" || scheme == "tel"
+            else { return }
             openExternal(url)
+        }
+
+        private func topViewController() -> UIViewController? {
+            let scene = UIApplication.shared.connectedScenes
+                .compactMap { $0 as? UIWindowScene }
+                .first { $0.activationState == .foregroundActive }
+                ?? UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first
+            return scene?.windows.first(where: { $0.isKeyWindow })?.rootViewController
+                ?? scene?.windows.first?.rootViewController
+        }
+
+        func webView(
+            _ webView: WKWebView,
+            runJavaScriptAlertPanelWithMessage message: String,
+            initiatedByFrame frame: WKFrameInfo,
+            completionHandler: @escaping @MainActor () -> Void
+        ) {
+            let alert = UIAlertController(title: nil, message: message, preferredStyle: .alert)
+            alert.addAction(UIAlertAction(title: "OK", style: .default) { _ in completionHandler() })
+            if let vc = topViewController() {
+                vc.present(alert, animated: true)
+            } else {
+                completionHandler()
+            }
+        }
+
+        func webView(
+            _ webView: WKWebView,
+            runJavaScriptConfirmPanelWithMessage message: String,
+            initiatedByFrame frame: WKFrameInfo,
+            completionHandler: @escaping @MainActor (Bool) -> Void
+        ) {
+            let alert = UIAlertController(title: nil, message: message, preferredStyle: .alert)
+            alert.addAction(UIAlertAction(title: "Cancel", style: .cancel) { _ in completionHandler(false) })
+            alert.addAction(UIAlertAction(title: "OK", style: .default) { _ in completionHandler(true) })
+            if let vc = topViewController() {
+                vc.present(alert, animated: true)
+            } else {
+                completionHandler(false)
+            }
+        }
+
+        func webView(
+            _ webView: WKWebView,
+            runJavaScriptTextInputPanelWithPrompt prompt: String,
+            defaultText: String?,
+            initiatedByFrame frame: WKFrameInfo,
+            completionHandler: @escaping @MainActor (String?) -> Void
+        ) {
+            let alert = UIAlertController(title: nil, message: prompt, preferredStyle: .alert)
+            alert.addTextField { field in
+                field.text = defaultText
+            }
+            alert.addAction(UIAlertAction(title: "Cancel", style: .cancel) { _ in completionHandler(nil) })
+            alert.addAction(UIAlertAction(title: "OK", style: .default) { _ in
+                completionHandler(alert.textFields?.first?.text)
+            })
+            if let vc = topViewController() {
+                vc.present(alert, animated: true)
+            } else {
+                completionHandler(nil)
+            }
         }
     }
 }

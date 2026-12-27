@@ -37,6 +37,9 @@ final class TunnelModel: ObservableObject {
 
     private var generation = 0
     private var pollTask: Task<Void, Never>?
+    // All Go bridge calls run in order on this queue: Start/Stop/Status each
+    // take the bridge mutex, and calling them from the main thread can block.
+    private let bridgeQueue = DispatchQueue(label: "xyz.actitud.piroammobile.bridge")
 
     var stateDir: String {
         let base = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first
@@ -44,8 +47,31 @@ final class TunnelModel: ObservableObject {
         return base.appendingPathComponent("PiRoam/tsnet", isDirectory: true).path
     }
 
+    private func readState() async -> String {
+        await withCheckedContinuation { cont in
+            bridgeQueue.async {
+                cont.resume(returning: takeCString(PiRoamState()))
+            }
+        }
+    }
+
+    private func readLoginURL() async -> String {
+        await withCheckedContinuation { cont in
+            bridgeQueue.async {
+                cont.resume(returning: takeCString(PiRoamLoginURL()))
+            }
+        }
+    }
+
+    private func excludeFromBackup() {
+        var dir = URL(fileURLWithPath: stateDir, isDirectory: true)
+        try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        var values = URLResourceValues()
+        values.isExcludedFromBackup = true
+        try? dir.setResourceValues(values)
+    }
+
     func start(_ config: AppConfig, deviceName: String) {
-        stop()
         generation += 1
         let gen = generation
         state = "Starting"
@@ -55,18 +81,22 @@ final class TunnelModel: ObservableObject {
         let dir = stateDir
         let upstream = config.serverUrl
         let port = config.localPort
-        Task { [weak self] in
-            let result = await Task.detached {
-                startBridge(stateDir: dir, hostname: deviceName, upstream: upstream, port: port)
-            }.value
-            guard let self, self.generation == gen else { return }
-            if result.proxy.isEmpty {
-                self.state = "Error"
-                self.error = result.error.isEmpty ? "The tunnel helper failed" : result.error
-                return
+        excludeFromBackup()
+        pollTask?.cancel()
+        pollTask = nil
+        bridgeQueue.async { [weak self] in
+            PiRoamStop()
+            let result = startBridge(stateDir: dir, hostname: deviceName, upstream: upstream, port: port)
+            Task { @MainActor [weak self] in
+                guard let self, self.generation == gen else { return }
+                if result.proxy.isEmpty {
+                    self.state = "Error"
+                    self.error = result.error.isEmpty ? "The tunnel helper failed" : result.error
+                    return
+                }
+                self.proxyUrl = result.proxy
+                self.poll(gen)
             }
-            self.proxyUrl = result.proxy
-            self.poll(gen)
         }
     }
 
@@ -76,19 +106,16 @@ final class TunnelModel: ObservableObject {
             while !Task.isCancelled {
                 try? await Task.sleep(nanoseconds: 1_000_000_000)
                 guard let self, self.generation == gen else { return }
-                let st = await Task.detached { takeCString(PiRoamState()) }.value
-                let login = await Task.detached { takeCString(PiRoamLoginURL()) }.value
+                let st = await self.readState()
+                let login = await self.readLoginURL()
                 guard self.generation == gen else { return }
                 if st.hasPrefix("StatusError:") {
-                    self.state = "Error"
                     self.error = st
                 } else {
                     self.state = st
+                    self.error = ""
                 }
                 self.authUrl = login
-                if st == "Running" || st == "Stopped" {
-                    return
-                }
             }
         }
     }
@@ -97,17 +124,29 @@ final class TunnelModel: ObservableObject {
         generation += 1
         pollTask?.cancel()
         pollTask = nil
-        PiRoamStop()
         state = "NotStarted"
         authUrl = ""
         proxyUrl = ""
         error = ""
+        bridgeQueue.async {
+            PiRoamStop()
+        }
     }
 
     func forget() {
-        stop()
-        stateDir.withCString { dir in
-            PiRoamSignOut(UnsafeMutablePointer(mutating: dir))
+        generation += 1
+        pollTask?.cancel()
+        pollTask = nil
+        state = "NotStarted"
+        authUrl = ""
+        proxyUrl = ""
+        error = ""
+        let dir = stateDir
+        bridgeQueue.async {
+            PiRoamStop()
+            dir.withCString { d in
+                PiRoamSignOut(UnsafeMutablePointer(mutating: d))
+            }
         }
     }
 }

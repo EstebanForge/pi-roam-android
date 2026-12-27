@@ -1,19 +1,29 @@
+import Combine
 import SwiftUI
 import UIKit
 
 @MainActor
 final class AppModel: ObservableObject {
     @Published var config: AppConfig
-    @Published var tunnel = TunnelModel()
     @Published var webURL: URL?
+    @Published var webError: String?
+    @Published var reloadKey = 0
     @Published var pendingPath: String?
     @Published var errorMessage = ""
     @Published var showingSettings = false
+    let tunnel = TunnelModel()
 
     private var watchTask: Task<Void, Never>?
+    private var tunnelSink: AnyCancellable?
 
     init() {
         config = ConfigStore.load()
+        // TunnelModel is nested; forward its changes so views watching AppModel redraw.
+        tunnelSink = tunnel.objectWillChange.sink { [weak self] _ in
+            Task { @MainActor in
+                self?.objectWillChange.send()
+            }
+        }
         if config.configured { start() }
     }
 
@@ -23,8 +33,10 @@ final class AppModel: ObservableObject {
     func start() {
         watchTask?.cancel()
         webURL = nil
+        webError = nil
         guard config.configured else { return }
         if !config.useEmbeddedTailnet {
+            tunnel.stop()
             openWeb(base: config.serverUrl)
             return
         }
@@ -35,10 +47,12 @@ final class AppModel: ObservableObject {
                 try? await Task.sleep(nanoseconds: 700_000_000)
                 guard let self else { return }
                 if self.tunnel.state == "Running", !self.tunnel.proxyUrl.isEmpty {
-                    self.openWeb(base: self.tunnel.proxyUrl)
-                    return
+                    if self.webURL == nil {
+                        self.openWeb(base: self.tunnel.proxyUrl)
+                    }
+                } else if self.webURL != nil, self.tunnel.state == "NeedsLogin" || self.tunnel.state == "Error" {
+                    self.webURL = nil
                 }
-                if self.tunnel.state == "Error" { return }
             }
         }
     }
@@ -47,12 +61,27 @@ final class AppModel: ObservableObject {
         watchTask?.cancel()
         tunnel.stop()
         webURL = nil
+        webError = nil
+    }
+
+    func handleActive() {
+        guard config.configured else { return }
+        if config.useEmbeddedTailnet {
+            if tunnel.state != "Running" || tunnel.proxyUrl.isEmpty {
+                start()
+            } else if webURL != nil {
+                reloadKey += 1
+            }
+        } else if webURL != nil {
+            reloadKey += 1
+        }
     }
 
     func openWeb(base: String) {
         let trimmed = base.hasSuffix("/") ? String(base.dropLast()) : base
         let path = pendingPath ?? "/"
         pendingPath = nil
+        webError = nil
         webURL = URL(string: trimmed + (path.hasPrefix("/") ? path : "/" + path))
     }
 
@@ -67,7 +96,7 @@ final class AppModel: ObservableObject {
         }
         let defaultPort = scheme == "https" ? 443 : 80
         let port = url.port ?? defaultPort
-        let server = "\(scheme)://\(host.lowercased()):\(port)"
+        let server = "\(scheme)://\(formatHost(host)):\(port)"
         let path = pathWithQueryFragment(url)
         let loopback = isLoopbackHost(host)
         if loopback && config.configured {
@@ -94,10 +123,11 @@ final class AppModel: ObservableObject {
         return nil
     }
 
-    func saveAndReconnect(address: String, port: String, embedded: Bool, localPort: String, deviceName: String) {
+    @discardableResult
+    func saveAndReconnect(address: String, port: String, embedded: Bool, localPort: String, deviceName: String) -> Bool {
         guard let server = buildServerUrl(address, port: port) else {
-            errorMessage = "Enter a valid Pi Roam server address"
-            return
+            errorMessage = "Enter a valid Pi Roam server address (https, or http on loopback)"
+            return false
         }
         errorMessage = ""
         var next = AppConfig()
@@ -108,12 +138,14 @@ final class AppModel: ObservableObject {
         config = next
         ConfigStore.save(next)
         start()
+        return true
     }
 
     func forgetTunnel() {
         watchTask?.cancel()
-        tunnel.forget()
         webURL = nil
+        webError = nil
+        tunnel.forget()
         start()
     }
 
@@ -126,17 +158,37 @@ final class AppModel: ObservableObject {
 
 struct ContentView: View {
     @ObservedObject var model: AppModel
+    @Environment(\.scenePhase) private var scenePhase
 
     var body: some View {
         Group {
             if let url = model.webURL {
-                WebView(
-                    url: url,
-                    serverOrigin: model.serverOrigin,
-                    embedded: model.config.useEmbeddedTailnet,
-                    loopbackOrigin: model.loopbackOrigin
-                )
-                .ignoresSafeArea(edges: .bottom)
+                ZStack(alignment: .topTrailing) {
+                    WebView(
+                        url: url,
+                        serverOrigin: model.serverOrigin,
+                        embedded: model.config.useEmbeddedTailnet,
+                        loopbackOrigin: model.loopbackOrigin,
+                        reloadKey: model.reloadKey,
+                        onLoad: { error in model.webError = error }
+                    )
+                    .ignoresSafeArea(edges: .bottom)
+                    if let error = model.webError {
+                        LoadErrorView(model: model, message: error)
+                    }
+                    Button {
+                        model.showingSettings = true
+                    } label: {
+                        Image(systemName: "gearshape.fill")
+                            .font(.system(size: 16, weight: .semibold))
+                            .foregroundStyle(.white)
+                            .padding(10)
+                            .background(.black.opacity(0.55), in: Circle())
+                    }
+                    .padding(.trailing, 12)
+                    .padding(.top, 8)
+                    .accessibilityLabel("Settings")
+                }
             } else if model.config.configured {
                 StatusView(model: model)
             } else {
@@ -146,6 +198,40 @@ struct ContentView: View {
         .sheet(isPresented: $model.showingSettings) {
             SettingsView(model: model)
         }
+        .onChange(of: scenePhase) { _, phase in
+            if phase == .active {
+                model.handleActive()
+            }
+        }
+    }
+}
+
+struct LoadErrorView: View {
+    @ObservedObject var model: AppModel
+    let message: String
+    @State private var signInLink = ""
+
+    var body: some View {
+        VStack(spacing: 12) {
+            Text("Pi Roam is unreachable").font(.headline)
+            Text(message).font(.footnote).foregroundStyle(.secondary).multilineTextAlignment(.center)
+            TextField("Sign-in link", text: $signInLink)
+                .textInputAutocapitalization(.never)
+                .autocorrectionDisabled()
+                .textFieldStyle(.roundedBorder)
+            HStack {
+                Button("Retry") { model.start() }
+                Button("Sign in") {
+                    _ = model.submitSignInLink(signInLink)
+                }
+                Button("Settings") { model.showingSettings = true }
+            }
+        }
+        .padding(20)
+        .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 14))
+        .padding(24)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .background(.black.opacity(0.35))
     }
 }
 
@@ -282,6 +368,8 @@ struct SettingsView: View {
     @State private var embedded = true
     @State private var deviceName = ""
     @State private var localPort = "7832"
+    @State private var signInLink = ""
+    @State private var linkError = ""
 
     var body: some View {
         NavigationStack {
@@ -314,10 +402,22 @@ struct SettingsView: View {
                         model.forgetTunnel()
                     }
                 }
+                Section("Sign in") {
+                    TextField("https://…/_pi-roam/sign-in/link/…", text: $signInLink)
+                        .textInputAutocapitalization(.never)
+                        .autocorrectionDisabled()
+                    Button("Sign in with link") {
+                        linkError = model.submitSignInLink(signInLink) ?? ""
+                    }
+                    if !linkError.isEmpty {
+                        Text(linkError).foregroundStyle(.red)
+                    }
+                }
                 Section {
                     Button("Save and reconnect") {
-                        model.saveAndReconnect(address: address, port: port, embedded: embedded, localPort: localPort, deviceName: deviceName)
-                        dismiss()
+                        if model.saveAndReconnect(address: address, port: port, embedded: embedded, localPort: localPort, deviceName: deviceName) {
+                            dismiss()
+                        }
                     }
                     if !model.errorMessage.isEmpty {
                         Text(model.errorMessage).foregroundStyle(.red)

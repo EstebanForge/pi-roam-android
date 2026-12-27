@@ -27,7 +27,7 @@ echo "==> go c-archive for ios/arm64"
 (
   cd "$TSNET_DIR"
   GOOS=ios GOARCH=arm64 CGO_ENABLED=1 CC="$WORK/clangwrap-ios.sh" \
-    go build -buildmode=c-archive -tags ios -o "$WORK/libpiroamtsnet.a" ./cmd/lib
+    go build -buildmode=c-archive -tags ios,ts_omit_logtail,ts_omit_netlog -o "$WORK/libpiroamtsnet.a" ./cmd/lib
 )
 
 echo "==> assembling XCFramework"

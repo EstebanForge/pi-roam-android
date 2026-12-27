@@ -4,6 +4,12 @@
 <dict>
     <key>CFBundleDisplayName</key>
     <string>Pi Roam</string>
+    <key>NSCameraUsageDescription</key>
+    <string>Take photos to attach to Pi Roam sessions.</string>
+    <key>NSMicrophoneUsageDescription</key>
+    <string>Record audio for Pi Roam sessions.</string>
+    <key>NSLocalNetworkUsageDescription</key>
+    <string>Connect to Pi Roam on your local network or tailnet.</string>
     <key>NSAppTransportSecurity</key>
     <dict>
         <key>NSAllowsLocalNetworking</key>

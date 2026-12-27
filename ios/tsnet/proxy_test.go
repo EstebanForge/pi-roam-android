@@ -56,3 +56,26 @@ func TestFlushImmediate(t *testing.T) {
 		t.Fatalf("FlushInterval = %v, want -1", rp.FlushInterval)
 	}
 }
+
+func TestLocationAndRefererRewritten(t *testing.T) {
+	var gotReferer string
+	up := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		gotReferer = r.Header.Get("Referer")
+		w.Header().Set("Location", "https://"+r.Host+"/next?a=1")
+		w.WriteHeader(302)
+	}))
+	defer up.Close()
+	u, _ := url.Parse(up.URL)
+	rp := newReverseProxy(u, http.DefaultTransport, "127.0.0.1:7832")
+	req := httptest.NewRequest("GET", "http://127.0.0.1:7832/page", nil)
+	req.Host = "127.0.0.1:7832"
+	req.Header.Set("Referer", "http://127.0.0.1:7832/page")
+	rec := httptest.NewRecorder()
+	rp.ServeHTTP(rec, req)
+	if loc := rec.Header().Get("Location"); loc != "http://127.0.0.1:7832/next?a=1" {
+		t.Fatalf("Location = %q, want rewritten to loopback", loc)
+	}
+	if gotReferer != up.URL+"/page" {
+		t.Fatalf("Referer = %q, want upstream origin", gotReferer)
+	}
+}

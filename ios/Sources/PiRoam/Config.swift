@@ -7,6 +7,23 @@ struct AppConfig: Codable {
     var deviceName: String = ""
 
     var configured: Bool { normalizeServerUrl(serverUrl) != nil }
+
+    enum CodingKeys: String, CodingKey {
+        case serverUrl = "server_url"
+        case useEmbeddedTailnet = "use_embedded_tailnet"
+        case localPort = "local_port"
+        case deviceName = "device_name"
+    }
+
+    init() {}
+
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        serverUrl = try c.decodeIfPresent(String.self, forKey: .serverUrl) ?? ""
+        useEmbeddedTailnet = try c.decodeIfPresent(Bool.self, forKey: .useEmbeddedTailnet) ?? true
+        localPort = try c.decodeIfPresent(Int.self, forKey: .localPort) ?? 7832
+        deviceName = try c.decodeIfPresent(String.self, forKey: .deviceName) ?? ""
+    }
 }
 
 enum ConfigStore {
@@ -38,6 +55,14 @@ enum ConfigStore {
     }
 }
 
+func formatHost(_ host: String) -> String {
+    let h = host.lowercased()
+    if h.contains(":") && !h.hasPrefix("[") {
+        return "[\(h)]"
+    }
+    return h
+}
+
 func normalizeServerUrl(_ raw: String) -> String? {
     let text = raw.trimmingCharacters(in: .whitespacesAndNewlines)
         .trimmingCharacters(in: CharacterSet(charactersIn: "/"))
@@ -46,8 +71,10 @@ func normalizeServerUrl(_ raw: String) -> String? {
     guard let comps = URLComponents(string: withScheme) else { return nil }
     guard let scheme = comps.scheme?.lowercased(), scheme == "https" || scheme == "http" else { return nil }
     guard let host = comps.host?.lowercased(), !host.isEmpty else { return nil }
+    // ATS blocks cleartext except loopback; keep the setting honest.
+    if scheme == "http" && !isLoopbackHost(host) { return nil }
     let port = comps.port ?? 48444
-    return "\(scheme)://\(host):\(port)"
+    return "\(scheme)://\(formatHost(host)):\(port)"
 }
 
 func buildServerUrl(_ address: String, port: String) -> String? {
@@ -59,10 +86,11 @@ func buildServerUrl(_ address: String, port: String) -> String? {
           let scheme = comps.scheme?.lowercased(), scheme == "https" || scheme == "http",
           let host = comps.host?.lowercased(), !host.isEmpty
     else { return nil }
+    if scheme == "http" && !isLoopbackHost(host) { return nil }
     let explicit = comps.port
     let p = explicit ?? Int(port.trimmingCharacters(in: .whitespaces)) ?? 48444
     guard p >= 1 && p <= 65535 else { return nil }
-    return "\(scheme)://\(host):\(p)"
+    return "\(scheme)://\(formatHost(host)):\(p)"
 }
 
 func originOf(_ url: URL) -> String? {
@@ -70,7 +98,7 @@ func originOf(_ url: URL) -> String? {
     guard let host = url.host?.lowercased(), !host.isEmpty else { return nil }
     let defaultPort = scheme == "https" ? 443 : 80
     let port = url.port ?? defaultPort
-    return port == defaultPort ? "\(scheme)://\(host)" : "\(scheme)://\(host):\(port)"
+    return port == defaultPort ? "\(scheme)://\(formatHost(host))" : "\(scheme)://\(formatHost(host)):\(port)"
 }
 
 func originOfString(_ raw: String) -> String? {
@@ -88,8 +116,12 @@ func isSignInPath(_ path: String) -> Bool {
 }
 
 func pathWithQueryFragment(_ url: URL) -> String {
-    var out = url.path.isEmpty ? "/" : url.path
-    if let q = url.query { out += "?" + q }
-    if let f = url.fragment { out += "#" + f }
+    guard let comps = URLComponents(url: url, resolvingAgainstBaseURL: false) else {
+        return url.path.isEmpty ? "/" : url.path
+    }
+    var out = comps.percentEncodedPath
+    if out.isEmpty { out = "/" }
+    if let q = comps.percentEncodedQuery { out += "?" + q }
+    if let f = comps.percentEncodedFragment { out += "#" + f }
     return out
 }
